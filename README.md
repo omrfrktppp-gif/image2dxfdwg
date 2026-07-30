@@ -115,6 +115,24 @@ Gerçek görsel corpus'u proje dışında tutulur. Yerel kalite raporu
 VTracer MIT lisanslıdır; uygulamayla gelen çalıştırıcı ve lisans metni
 `third_party/vtracer/` altındadır.
 
+## Görsel doğrulama örnekleri
+
+Camgöbeği çizgiler üretilen CAD sınırlarını gösterir. Zera örnekleri ham logo
+değil, eski programın yeşil konturlarını içeren ekran görüntüleridir; bu yeşil
+çizgiler raster içeriğinin bir parçası olarak ayrıca algılanır.
+
+| Örnek | Kaynak–CAD bindirmesi | DXF |
+|---|---|---|
+| Zera tam logo | [PNG](docs/previews/zera-full-overlay.png) | [DXF](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/zera-full.dxf) |
+| Zera küçük detay | [PNG](docs/previews/zera-detail-overlay.png) | [DXF](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/zera-detail.dxf) |
+| Temiz çizgisel kuş | [PNG](docs/previews/bird-overlay.png) | [DXF](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/bird.dxf) |
+| LEGO | [PNG](docs/previews/lego-overlay.png) | [DXF](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/lego.dxf) |
+| Toyota | [PNG](docs/previews/toyota-overlay.png) | [DXF](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/toyota.dxf) |
+
+Zera DXF ve SVG dosyalarının tamamı
+[tek ZIP paketi](https://github.com/omrfrktppp-gif/image2dxfdwg/releases/download/v0.1.0/zera-dxf-svg-paketi.zip)
+olarak da indirilebilir.
+
 ## Güvenlik ve katkı
 
 Güvenlik bildirimi için [SECURITY.md](SECURITY.md), geliştirme ve yayın öncesi

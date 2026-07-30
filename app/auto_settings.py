@@ -24,6 +24,23 @@ class AutoAnalysis:
     summary: str
 
 
+def _is_lossy_source(source_path: str | None) -> bool:
+    if not source_path:
+        return False
+    path = Path(source_path)
+    if path.suffix.lower() in {".jpg", ".jpeg", ".webp", ".avif"}:
+        return True
+    # Bazı web siteleri JPEG verisini yanıltıcı biçimde .png adıyla sunuyor.
+    # Dosya imzası, leke/halo temizliğinin bu durumda da açılmasını sağlar.
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(12)
+        return header.startswith(b"\xff\xd8\xff") or (
+            header.startswith(b"RIFF") and header[8:12] == b"WEBP")
+    except OSError:
+        return False
+
+
 def _sample_pixels(rgb: np.ndarray, mask: np.ndarray, limit: int = 6000) -> np.ndarray:
     values = rgb[mask]
     if not len(values):
@@ -34,31 +51,75 @@ def _sample_pixels(rgb: np.ndarray, mask: np.ndarray, limit: int = 6000) -> np.n
     return values
 
 
+def _hue_family_count(hsv_pixels: np.ndarray) -> int:
+    """JPEG ara tonlarını değil, tasarımdaki gerçek renk ailelerini sayar.
+
+    K-means gölgeli/anti-alias bir maviyi açık mavi, koyu mavi ve halo olarak
+    üç ayrı renk sayıyordu. Burada doygun pikseller dairesel hue tepelerine,
+    nötrler ise yalnız gerçekten baskın açık/koyu ailelere ayrılır.
+    """
+    if not len(hsv_pixels):
+        return 1
+    saturation = hsv_pixels[:, 1]
+    value = hsv_pixels[:, 2]
+    # Çok koyu JPEG piksellerinde hue sayısal olarak yüksek doygunluk gösterse
+    # bile renk bilgisi güvenilir değildir (siyah üzerinde mavi/mor benek üretir).
+    chromatic = (saturation >= 40) & (value >= 55)
+    colored = hsv_pixels[chromatic]
+    neutral = hsv_pixels[~chromatic]
+    hue_families = 0
+    if len(colored) >= max(20, round(len(hsv_pixels) * 0.02)):
+        histogram = np.bincount(
+            colored[:, 0], weights=colored[:, 1] / 255.0, minlength=180
+        ).astype(float)
+        radius = 6
+        x = np.arange(-radius, radius + 1, dtype=float)
+        kernel = np.exp(-(x*x) / (2.0 * 2.2**2))
+        kernel /= kernel.sum()
+        extended = np.r_[histogram[-radius:], histogram, histogram[:radius]]
+        smooth = np.convolve(extended, kernel, mode="same")[radius:-radius]
+        available = smooth.copy()
+        total = max(float(histogram.sum()), 1.0)
+        for _ in range(10):
+            peak = int(np.argmax(available))
+            offsets = (np.arange(-9, 10) + peak) % 180
+            family_mass = float(histogram[offsets].sum())
+            if family_mass < total * 0.035:
+                break
+            hue_families += 1
+            available[(np.arange(-11, 12) + peak) % 180] = 0.0
+
+    neutral_families = 0
+    if len(neutral):
+        value = neutral[:, 2]
+        total_pixels = max(len(hsv_pixels), 1)
+        dark = int(np.count_nonzero(value < 105))
+        light = int(np.count_nonzero(value >= 210))
+        middle = len(neutral) - dark - light
+        minimum = max(20, round(total_pixels * 0.07))
+        neutral_families += int(dark >= minimum)
+        neutral_families += int(light >= minimum)
+        if not neutral_families and middle >= minimum:
+            neutral_families = 1
+    return int(np.clip(hue_families + neutral_families, 1, 10))
+
+
 def _palette_size(rgb: np.ndarray, foreground: np.ndarray) -> tuple[int, float]:
-    """Lab k-means dirseğiyle 1..10 arasında açıklanabilir renk sayısı."""
-    # Aynı dosya her açıldığında aynı otomatik ayarı üretmelidir.
-    cv2.setRNGSeed(0x1A2B3C)
+    """Algısal ana renk ailesi sayısı ve baskınlık güveni."""
     pixels = _sample_pixels(rgb, foreground)
-    lab = cv2.cvtColor(pixels.reshape(-1, 1, 3), cv2.COLOR_RGB2LAB)
-    samples = lab.reshape(-1, 3).astype(np.float32)
-    if len(samples) < 20:
+    if len(pixels) < 20:
         return 1, 1.0
-    criteria = (cv2.TERM_CRITERIA_EPS+cv2.TERM_CRITERIA_MAX_ITER, 25, 0.8)
-    inertias = []
-    max_k = min(10, max(1, len(samples)//20))
-    for k in range(1, max_k+1):
-        compactness, _labels, _centers = cv2.kmeans(
-            samples, k, None, criteria, 2, cv2.KMEANS_PP_CENTERS)
-        inertias.append(float(compactness)/len(samples))
-    chosen = 1
-    for k in range(2, len(inertias)+1):
-        improvement = (inertias[k-2]-inertias[k-1])/max(inertias[k-2], 1e-9)
-        if improvement >= 0.22:
-            chosen = k
-        else:
-            break
-    separation = 1.0-min(inertias[-1]/max(inertias[0], 1e-9), 1.0)
-    return chosen, separation
+    hsv = cv2.cvtColor(pixels.reshape(-1, 1, 3), cv2.COLOR_RGB2HSV)
+    samples = hsv.reshape(-1, 3)
+    count = _hue_family_count(samples)
+    # Güven: örneklerin ne kadarının doygun veya belirgin koyu/açık kümelerde
+    # olduğu. Bu değer artık "gradyan var" kararı olarak kullanılmaz.
+    clear = (
+        ((samples[:, 1] >= 40) & (samples[:, 2] >= 55))
+        | (samples[:, 2] < 105)
+        | (samples[:, 2] >= 210)
+    )
+    return count, float(np.mean(clear))
 
 
 def analyze(rgba: np.ndarray, source_path: str | None = None,
@@ -87,25 +148,33 @@ def analyze(rgba: np.ndarray, source_path: str | None = None,
 
     palette, separation = _palette_size(rgb, foreground)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    laplacian = cv2.Laplacian(gray, cv2.CV_32F)
-    high_frequency = float(np.median(np.abs(laplacian)))
     edges = cv2.Canny(gray, 60, 160)
     edge_density = float(np.count_nonzero(edges))/max(width*height, 1)
     foreground_ratio = float(np.count_nonzero(foreground))/max(width*height, 1)
 
-    lossy = suffix in {".jpg", ".jpeg", ".webp", ".avif"}
-    denoise = 0 if has_alpha else (3 if lossy and high_frequency > 4 else 1)
-    line_art = palette <= 2 and edge_density < 0.12
-    gradient_logo = palette >= 6 or separation > 0.80
-    detail = 86 if line_art else (76 if min(width, height) < 500 else 68)
+    lossy = _is_lossy_source(source_path) or suffix in {
+        ".jpg", ".jpeg", ".webp", ".avif"}
+    denoise = 0 if has_alpha else (3 if lossy else 1)
+    line_art = palette == 1 and edge_density < 0.12
+    gradient_logo = palette >= 5
+    detail = 74 if line_art and lossy else (
+        86 if line_art else (76 if min(width, height) < 500 else 68))
     if gradient_logo:
         detail = max(detail, 74)
 
-    min_area = int(np.clip(round(width*height*0.000025), 2, 30))
+    area_ratio = 0.000060 if lossy else 0.000025
+    min_area = int(np.clip(round(width*height*area_ratio), 2, 48))
     pixel_mm = target_mm/max(width, 1)
     fit_tol = float(np.clip(pixel_mm*0.75, 0.08, 0.35))
+    # Tek renk kayıplı logolarda 0.08 mm gibi aşırı sıkı uydurma, JPEG
+    # bloklarını binlerce kontrol noktasıyla kopyalıyordu. Fiziksel hata sınırı
+    # korunarak üretim için anlamsız raster titreşimi bastırılır.
+    if lossy and line_art:
+        fit_tol = max(fit_tol, 0.25)
     if line_art:
-        engine = "technical-cad"
+        # JPEG/WebP çizgi logolarında piksel sınırını doğrudan izleyen teknik
+        # motor yerine VTracer spline başlangıcı merdiveni çok daha iyi bastırır.
+        engine = "smart-logo" if lossy else "technical-cad"
         preset = "Lazer kesim"
         colors = max(1, min(palette, 3))
     elif gradient_logo:

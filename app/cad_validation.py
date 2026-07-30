@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import cv2
 import ezdxf
 import numpy as np
 from ezdxf import path as ezpath
@@ -185,3 +186,41 @@ def validate_dxf_roundtrip(
         len(entities), counts, layers, mean, p95, maximum, box_delta,
         width_delta, height_delta, dangling, max_gap,
         len(reference), len(candidate), passed)
+
+
+def render_dxf_preview(
+    filename: str | Path,
+    *,
+    max_side: int = 1400,
+    padding: int = 48,
+    line_width: int = 2,
+) -> np.ndarray:
+    """Diske yazılmış gerçek DXF'i yeniden okuyup temiz CAD görünümü üretir."""
+    dxf = ezdxf.readfile(filename)
+    paths: list[tuple[np.ndarray, bool]] = []
+    for entity in dxf.modelspace():
+        flattened = _flatten_entity(entity, 0.02)
+        if flattened is not None:
+            paths.append(flattened)
+    if not paths:
+        return np.full((320, 320, 4), 255, np.uint8)
+
+    all_points = np.vstack([points for points, _closed in paths])
+    bounds = _bounds(all_points)
+    width = max(float(bounds[2] - bounds[0]), 1e-6)
+    height = max(float(bounds[3] - bounds[1]), 1e-6)
+    usable = max(64, int(max_side) - 2 * int(padding))
+    scale = usable / max(width, height)
+    canvas_width = max(160, int(np.ceil(width * scale)) + 2 * padding)
+    canvas_height = max(160, int(np.ceil(height * scale)) + 2 * padding)
+    canvas = np.full((canvas_height, canvas_width, 4), 255, np.uint8)
+    for points, closed in paths:
+        mapped = np.column_stack([
+            padding + (points[:, 0] - bounds[0]) * scale,
+            padding + (bounds[3] - points[:, 1]) * scale,
+        ])
+        integer = np.round(mapped).astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(
+            canvas, [integer], closed, (20, 20, 20, 255),
+            max(1, int(line_width)), cv2.LINE_AA)
+    return cv2.cvtColor(canvas, cv2.COLOR_BGRA2RGBA)

@@ -118,8 +118,7 @@ def render_overlay(rgba: np.ndarray, document, scale: int = 2) -> np.ndarray:
     height, width = rgba.shape[:2]
     canvas = cv2.resize(
         cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA),
-        (width*scale, height*scale), interpolation=cv2.INTER_NEAREST)
-    overlay = canvas.copy()
+        (width*scale, height*scale), interpolation=cv2.INTER_LANCZOS4)
 
     def draw(arrays, color, thickness):
         for points in arrays:
@@ -127,9 +126,9 @@ def render_overlay(rgba: np.ndarray, document, scale: int = 2) -> np.ndarray:
                 continue
             integer = np.round(points*scale).astype(np.int32).reshape(-1, 1, 2)
             cv2.polylines(
-                overlay, [integer], True, color, thickness, cv2.LINE_AA)
+                canvas, [integer], True, color, thickness, cv2.LINE_AA)
 
-    draw(source_edges_px(document), (40, 40, 255, 255), 2)
-    draw(document_edges_px(document), (255, 220, 0, 255), 2)
-    blended = cv2.addWeighted(canvas, 0.72, overlay, 0.78, 0)
-    return cv2.cvtColor(blended, cv2.COLOR_BGRA2RGBA)
+    thickness = max(1, scale)
+    draw(source_edges_px(document), (35, 35, 230, 255), thickness)
+    draw(document_edges_px(document), (230, 170, 0, 255), thickness)
+    return cv2.cvtColor(canvas, cv2.COLOR_BGRA2RGBA)

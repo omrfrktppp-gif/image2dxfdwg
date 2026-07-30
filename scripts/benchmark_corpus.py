@@ -116,14 +116,18 @@ def run(corpus: Path, output: Path) -> dict[str, object]:
             edge = visual_validation.validate_document_edges(document)
             source_image = images_dir / f"{safe}_source.jpg"
             overlay_image = images_dir / f"{safe}_overlay.png"
+            cad_image = images_dir / f"{safe}_cad.png"
             _thumbnail(rgba, source_image)
             Image.fromarray(
-                visual_validation.render_overlay(rgba, document, scale=1),
+                visual_validation.render_overlay(rgba, document, scale=2),
                 "RGBA").save(overlay_image)
             dxf_path = files_dir / f"{safe}.dxf"
             svg_path = files_dir / f"{safe}.svg"
             dxf_writer.write_document_dxf(document, dxf_path)
             svg_writer.write_svg(document, svg_path)
+            Image.fromarray(
+                cad_validation.render_dxf_preview(dxf_path),
+                "RGBA").save(cad_image)
             cad = cad_validation.validate_dxf_roundtrip(
                 document, dxf_path, analysis.fit_tol)
             paths = sum(
@@ -146,6 +150,7 @@ def run(corpus: Path, output: Path) -> dict[str, object]:
                 "cad_roundtrip": cad.to_dict(),
                 "source_preview": str(source_image.relative_to(output)),
                 "overlay": str(overlay_image.relative_to(output)),
+                "cad_preview": str(cad_image.relative_to(output)),
                 "dxf": str(dxf_path.relative_to(output)),
                 "svg": str(svg_path.relative_to(output)),
             })
@@ -190,7 +195,8 @@ def _write_html(report: dict[str, object], target: Path):
   <h2>{escape(item["source"])} <span class="{badge}">{badge.upper()}</span></h2>
   <div class="images">
     <figure><img src="{escape(item["source_preview"])}"><figcaption>Kaynak</figcaption></figure>
-    <figure><img src="{escape(item["overlay"])}"><figcaption>Kırmızı: ham sınır · Camgöbeği: CAD</figcaption></figure>
+    <figure><img src="{escape(item["overlay"])}"><figcaption>Kırmızı: ham sınır · Mavi: CAD</figcaption></figure>
+    <figure><img src="{escape(item["cad_preview"])}"><figcaption>Yazılmış DXF yeniden okunarak çizildi</figcaption></figure>
   </div>
   <p>{escape(analysis["summary"])} · {item["width_px"]}×{item["height_px"]} px ·
      {item["layers"]} katman · {item["paths"]} yol · {item["segments"]} segment</p>
@@ -208,7 +214,7 @@ def _write_html(report: dict[str, object], target: Path):
 <style>
 body{{font:15px system-ui;background:#111827;color:#e5e7eb;max-width:1180px;margin:auto;padding:24px}}
 article{{background:#1f2937;border:1px solid #374151;border-radius:14px;padding:18px;margin:18px 0}}
-.images{{display:grid;grid-template-columns:1fr 1fr;gap:15px}} img{{max-width:100%;max-height:380px;background:white}}
+.images{{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}} img{{max-width:100%;max-height:380px;background:white}}
 figure{{margin:0}} figcaption{{color:#9ca3af}} table{{border-collapse:collapse;width:100%}}
 th,td{{padding:7px;border:1px solid #4b5563;text-align:left}} a{{color:#67e8f9}}
 .pass{{color:#4ade80}} .fail,.error{{color:#f87171}}

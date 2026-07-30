@@ -229,6 +229,14 @@ def process_smart_document(rgba: np.ndarray, settings) -> Document:
             min_area=settings.min_area,
         )
         loops = _read_svg(svg_path, prepared.shape[:2])
+    # VTracer'ın speckle filtresi çok ince JPEG kıymıklarını bazen kapalı yol
+    # olarak bırakabiliyor. Kullanıcının minimum alanı burada da kesin kuraldır.
+    minimum_loop_area = max(0.5, float(settings.min_area))
+    loops = [
+        loop for loop in loops
+        if abs(cv2.contourArea(loop.points_px.astype(np.float32)))
+        >= minimum_loop_area
+    ]
 
     if not loops:
         return Document(0.0, 0.0, metadata={"engine": "smart-logo"})

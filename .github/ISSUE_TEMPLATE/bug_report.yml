@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a reproducible Image2DXFDWG problem
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Include the input format and non-sensitive settings.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Paste errors and CAD validation metrics; remove private paths.
+*** Add File: C:\Users\omrfr\OneDrive\Masaüstü\image2dxfdwg\.github\pull_request_template.md
+## What changed
+
+## How it was verified
+
+- [ ] Ruff
+- [ ] Bandit
+- [ ] Dependency audit
+- [ ] Unit/integration tests
+- [ ] Geometry corpus and visual overlays (when applicable)
+- [ ] DXF/SVG round-trip (when applicable)
+
+## Security and compatibility
+
+- [ ] No secrets, private paths, generated builds, or user assets were added
+- [ ] Third-party code/assets have compatible licenses and notices
+- [ ] Windows cold start was checked for release-impacting changes

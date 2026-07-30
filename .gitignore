@@ -1,0 +1,18 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+build-*/
+dist-*/
+*.py[cod]
+*.log
+benchmark-results/
+security-reports/
+# Yereldeki yinelenen tasarım denemeleri; yayınlanan kopya logos/ altındadır.
+/logo/
